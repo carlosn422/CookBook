@@ -8,7 +8,7 @@ import requests
 from bs4 import BeautifulSoup
 from PIL import Image, ImageOps
 
-BASE_DIR = "/home/ubuntu/repos/verynearlyteatime-book"
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, "data")
 IMG_DIR = os.path.join(BASE_DIR, "images")
 os.makedirs(IMG_DIR, exist_ok=True)

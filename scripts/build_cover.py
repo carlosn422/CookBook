@@ -1,8 +1,8 @@
 import os
 import weasyprint
 
-BASE_DIR = "/home/ubuntu/repos/verynearlyteatime-book"
-FONT_DIR = os.path.join(BASE_DIR, "fonts")
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FONT_DIR = os.path.join(BASE_DIR, "indesign", "Document fonts")
 IMG_DIR = os.path.join(BASE_DIR, "images")
 OUT_DIR = os.path.join(BASE_DIR, "output")
 

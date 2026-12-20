@@ -11,9 +11,9 @@ from urllib.parse import urlparse
 from bs4 import BeautifulSoup, Tag
 from PIL import Image
 
-BASE_DIR = "/home/ubuntu/repos/verynearlyteatime-book"
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, "data")
-FONT_DIR = os.path.join(BASE_DIR, "fonts")
+FONT_DIR = os.path.join(BASE_DIR, "indesign", "Document fonts")
 ART_DIR = os.path.join(BASE_DIR, "art")
 OUT_DIR = os.path.join(BASE_DIR, "output")
 
