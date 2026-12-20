@@ -3,3 +3,4 @@ beautifulsoup4
 pillow
 weasyprint
 pymupdf
+deep-translator

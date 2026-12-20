@@ -1,19 +1,41 @@
+import html as html_lib
 import os
+import sys
 import weasyprint
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from i18n import get_locale, lang_suffix, parse_lang_arg
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONT_DIR = os.path.join(BASE_DIR, "indesign", "Document fonts")
 IMG_DIR = os.path.join(BASE_DIR, "images")
 OUT_DIR = os.path.join(BASE_DIR, "output")
+os.makedirs(OUT_DIR, exist_ok=True)
 
-PAGES = 561
+def _add_pages_arg(parser):
+    parser.add_argument("--pages", type=int, default=None, help="Override interior page count for spine width.")
+
+_args = parse_lang_arg(_add_pages_arg)
+LANG = _args.lang
+LOC = get_locale(LANG)
+SUF = lang_suffix(LANG)
+
+_page_count_file = os.path.join(OUT_DIR, f"last_page_count_{LANG}.txt")
+if _args.pages:
+    PAGES = _args.pages
+elif os.path.exists(_page_count_file):
+    with open(_page_count_file, encoding="utf-8") as _f:
+        PAGES = int(_f.read().strip())
+else:
+    PAGES = 561
+
 BLEED = 0.125
 TRIM_W = 8.0
 TRIM_H = 10.0
 # Amazon KDP Paperback Standard Color / White Paper: 0.002252 in/page
-SPINE_W = round(PAGES * 0.002252, 3)  # 1.263 in
-TOTAL_W = round(BLEED + TRIM_W + SPINE_W + TRIM_W + BLEED, 3)  # 17.513 in
-TOTAL_H = round(BLEED + TRIM_H + BLEED, 3)  # 10.250 in
+SPINE_W = round(PAGES * 0.002252, 3)
+TOTAL_W = round(BLEED + TRIM_W + SPINE_W + TRIM_W + BLEED, 3)
+TOTAL_H = round(BLEED + TRIM_H + BLEED, 3)
 
 HERO_IMG = f"file://{IMG_DIR}/841eeabea926ec81.jpg"      # Almond Apricot Scones & Royal Floral Teacup
 STRIP_1 = f"file://{IMG_DIR}/8d8b37308a9797bc.jpg"       # Chocolate Scones
@@ -411,12 +433,9 @@ html, body {{
     <div class="back-panel">
         <div class="panel-border-back"><div class="panel-border-back-inner"></div></div>
         <div class="back-content">
-            <h2 class="back-headline">Pull up a chair.<br/>Put the kettle on.</h2>
+            <h2 class="back-headline">{html_lib.escape(LOC["cover_back_headline"])}</h2>
             <p class="back-blurb">
-                For nearly five years, <em>Very Nearly Teatime</em> has celebrated the quiet joy of afternoon tea&mdash;from heirloom scones, delicate tea sandwiches, and German <em>Torte</em> to storied London tea rooms and cozy kitchen rituals at home.
-            </p>
-            <p class="back-blurb">
-                Gathered here in one keepsake volume are all 117 posts from 2019 through 2023: over eighty kitchen-tested recipes (&ldquo;Scrummies&rdquo;), candid afternoon tea reviews across Europe and America, favorite teaware essentials, and timeless traditions meant to be savored slowly and shared generously.
+                {html_lib.escape(LOC["cover_back_blurb"])}
             </p>
 
             <div class="tasting-strip">
@@ -428,16 +447,16 @@ html, body {{
             <div class="author-box">
                 <div class="author-portrait"><img src="{AUTHOR_IMG}" alt=""/></div>
                 <div>
-                    <p class="author-bio-kicker">About the Author</p>
+                    <p class="author-bio-kicker">{html_lib.escape(LOC["about_author_kicker"])}</p>
                     <p class="author-bio-text">
-                        <strong>Ellen</strong> is a transplanted Minnesotan now living in Conroe, Texas. A transatlantic trip to Germany at age sixteen sparked a lifelong passion for travel, <em>Kaffeeklatsch</em> traditions, British afternoon tea, and baking from scratch.
+                        {html_lib.escape(LOC["cover_bio_text"])}
                     </p>
                 </div>
             </div>
 
             <div class="back-footer">
                 <div class="back-imprint">
-                    VERY NEARLY TEATIME PRESS<br/>
+                    {html_lib.escape(LOC["press_name"].upper())}<br/>
                     verynearlyteatime.com
                 </div>
                 <div class="barcode-box"></div>
@@ -449,7 +468,7 @@ html, body {{
     <div class="spine-panel">
         <div class="spine-rule"></div>
         <div class="spine-text-wrap">
-            <span class="spine-title">VERY NEARLY TEATIME</span>
+            <span class="spine-title">{html_lib.escape(LOC["book_title"].upper())}</span>
             <span class="spine-sep">&nbsp;&nbsp;&#9670;&nbsp;&nbsp;</span>
             <span class="spine-author">ELLEN</span>
         </div>
@@ -461,15 +480,15 @@ html, body {{
         <div class="panel-border-front"><div class="panel-border-front-inner"></div></div>
         <div class="front-content">
             <div>{GOLD_CREST_SVG}</div>
-            <p class="front-kicker">A Collected Anthology of Afternoon Tea</p>
-            <h1 class="front-title">Very Nearly<br/>Teatime</h1>
-            <p class="front-subtitle">Because isn&#8217;t it always time for tea?!</p>
+            <p class="front-kicker">{html_lib.escape(LOC["front_kicker"])}</p>
+            <h1 class="front-title">{html_lib.escape(LOC["book_title"])}</h1>
+            <p class="front-subtitle">{html_lib.escape(LOC["book_subtitle"])}</p>
             <div>{GOLD_DIVIDER_SVG}</div>
             <div class="front-hero-frame">
                 <img src="{HERO_IMG}" alt=""/>
             </div>
             <p class="front-author">Ellen</p>
-            <p class="front-edition">Collected Recipes, Reviews &amp; Tea Traditions &bull; 2019&#8211;2023</p>
+            <p class="front-edition">{html_lib.escape(LOC["collected_span"])}</p>
         </div>
     </div>
 </div>
@@ -477,11 +496,11 @@ html, body {{
 </html>
 """
 
-html_path = os.path.join(OUT_DIR, "cover.html")
+html_path = os.path.join(OUT_DIR, f"cover{SUF}.html")
 with open(html_path, "w", encoding="utf-8") as f:
     f.write(cover_html)
 
-pdf_path = os.path.join(OUT_DIR, "Very_Nearly_Teatime_Amazon_KDP_Cover_8x10_561p.pdf")
+pdf_path = os.path.join(OUT_DIR, f"Very_Nearly_Teatime_Amazon_KDP_Cover_8x10_{PAGES}p{SUF}.pdf")
 weasyprint.HTML(html_path).write_pdf(pdf_path)
 size_mb = os.path.getsize(pdf_path) / (1024 * 1024)
-print(f"DONE: {pdf_path} ({size_mb:.2f} MB) | dims={TOTAL_W}in x {TOTAL_H}in | spine={SPINE_W}in")
+print(f"DONE: {pdf_path} ({size_mb:.2f} MB) | lang={LANG} | pages={PAGES} | dims={TOTAL_W}in x {TOTAL_H}in | spine={SPINE_W}in")

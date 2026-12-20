@@ -4,12 +4,22 @@ import math
 import os
 import re
 import shutil
+import sys
 import zipfile
 import xml.etree.ElementTree as ET
 from datetime import datetime
 from urllib.parse import urlparse
 from bs4 import BeautifulSoup, Tag
 from PIL import Image
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from i18n import (
+    format_date_localized,
+    get_data_paths,
+    get_locale,
+    lang_suffix,
+    parse_lang_arg,
+)
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, "data")
@@ -420,12 +430,13 @@ def build_master_spread_xml(master_story_left, master_story_right):
 </idPkg:MasterSpread>
 """
 
-def make_master_footer_story(story_id, is_right):
+def make_master_footer_story(story_id, is_right, book_title_upper="VERY NEARLY TEATIME"):
     style = "Running Footer Right" if is_right else "Running Footer Left"
+    esc_title = xml_esc(book_title_upper)
     content = (
-        '<Content>VERY NEARLY TEATIME   </Content><?ACE 18?>'
+        f'<Content>{esc_title}   </Content><?ACE 18?>'
         if is_right
-        else '<?ACE 18?><Content>   VERY NEARLY TEATIME</Content>'
+        else f'<?ACE 18?><Content>   {esc_title}</Content>'
     )
     return (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
@@ -439,20 +450,31 @@ def make_master_footer_story(story_id, is_right):
     )
 
 def main():
+    args = parse_lang_arg()
+    lang = args.lang
+    loc = get_locale(lang)
+    suf = lang_suffix(lang)
+
+    pkg_name = f"Very_Nearly_Teatime_InDesign_Package{suf}"
+    pkg_dir = os.path.join(OUT_DIR, pkg_name)
+    links_dir = os.path.join(pkg_dir, "Links")
+    doc_fonts_dir = os.path.join(pkg_dir, "Document fonts")
+
     # Clean & prepare package folder
-    if os.path.exists(PKG_DIR):
-        shutil.rmtree(PKG_DIR)
-    os.makedirs(LINKS_DIR, exist_ok=True)
-    os.makedirs(DOC_FONTS_DIR, exist_ok=True)
+    if os.path.exists(pkg_dir):
+        shutil.rmtree(pkg_dir)
+    os.makedirs(links_dir, exist_ok=True)
+    os.makedirs(doc_fonts_dir, exist_ok=True)
 
     # Copy fonts into Document fonts/ (InDesign auto-activates them!)
     for fname in os.listdir(FONT_DIR):
         if fname.endswith(".ttf"):
-            shutil.copy2(os.path.join(FONT_DIR, fname), os.path.join(DOC_FONTS_DIR, fname))
+            shutil.copy2(os.path.join(FONT_DIR, fname), os.path.join(doc_fonts_dir, fname))
 
-    with open(os.path.join(DATA_DIR, "posts.json"), encoding="utf-8") as f:
+    posts_path, pages_path = get_data_paths(BASE_DIR, lang)
+    with open(posts_path, encoding="utf-8") as f:
         posts = json.load(f)
-    with open(os.path.join(DATA_DIR, "pages.json"), encoding="utf-8") as f:
+    with open(pages_path, encoding="utf-8") as f:
         pages_wp = json.load(f)
     with open(os.path.join(DATA_DIR, "image_map.json"), encoding="utf-8") as f:
         image_map = json.load(f)
@@ -465,7 +487,7 @@ def main():
         if src_path in copied_links:
             return copied_links[src_path]
         fname = os.path.basename(src_path)
-        dst = os.path.join(LINKS_DIR, fname)
+        dst = os.path.join(links_dir, fname)
         shutil.copy2(src_path, dst)
         try:
             with Image.open(src_path) as im:
@@ -475,10 +497,6 @@ def main():
         copied_links[src_path] = (fname, w, h)
         return fname, w, h
 
-    # Build a flat list of page specs: each page spec is a dict with:
-    #   master: "uMasterA" or "n"
-    #   frames: list of frame specs (textframe or image)
-    # Textframes belonging to the same story are linked with prev/next IDs!
     stories = {}  # story_id -> xml_str
     page_specs = []
 
@@ -490,14 +508,14 @@ def main():
     # Master footer stories
     ms_l = next_id("st")
     ms_r = next_id("st")
-    stories[ms_l] = make_master_footer_story(ms_l, False)
-    stories[ms_r] = make_master_footer_story(ms_r, True)
+    stories[ms_l] = make_master_footer_story(ms_l, False, loc["book_title"].upper())
+    stories[ms_r] = make_master_footer_story(ms_r, True, loc["book_title"].upper())
 
     # Page 1: Half-Title (Recto)
     crest_fn, crest_w, crest_h = register_link(BOTANICAL_CREST_PATH)
     s_half = add_story([
-        ("Book Title", "Very Nearly Teatime"),
-        ("Front Kicker", "An Afternoon Tea Guidebook • 2019–2023"),
+        ("Book Title", loc["book_title"]),
+        ("Front Kicker", loc["half_title_sub"]),
     ])
     page_specs.append({
         "master": "n",
@@ -509,8 +527,8 @@ def main():
 
     # Page 2: Epigraph (Verso)
     s_epi = add_story([
-        ("Chapter Quote", "“There are few hours in life more agreeable than the hour dedicated to the ceremony known as afternoon tea.”"),
-        ("Front Kicker", "— Henry James, The Portrait of a Lady"),
+        ("Chapter Quote", loc["epigraph_quote"]),
+        ("Front Kicker", loc["epigraph_author"]),
     ])
     page_specs.append({
         "master": "n",
@@ -519,12 +537,12 @@ def main():
 
     # Page 3: Branded Title Page (Recto)
     s_title = add_story([
-        ("Front Kicker", "A Collected Guidebook to Afternoon Tea"),
-        ("Book Title", "Very Nearly Teatime"),
-        ("Subtitle", "Because isn’t it always time for tea?!"),
-        ("Front Kicker", "By Ellen"),
-        ("Front Meta", "Collected Recipes, Reviews & Tea Traditions • 2019–2023"),
-        ("Front Kicker", "Very Nearly Teatime Press"),
+        ("Front Kicker", loc["front_kicker"]),
+        ("Book Title", loc["book_title"]),
+        ("Subtitle", loc["book_subtitle"]),
+        ("Front Kicker", loc["author_byline"]),
+        ("Front Meta", loc["collected_span"]),
+        ("Front Kicker", loc["press_name"]),
         ("Front Meta", "verynearlyteatime.com"),
     ])
     page_specs.append({
@@ -537,10 +555,10 @@ def main():
 
     # Page 4: Copyright & Colophon (Verso)
     s_copy = add_story([
-        ("Front Meta", "Very Nearly Teatime: Collected Recipes, Reviews & Tea Traditions (2019–2023)"),
-        ("Front Meta", "Copyright © 2019–2023 Ellen (verynearlyteatime.com). All rights reserved."),
-        ("Front Meta", "Originally published online at verynearlyteatime.com between June 2019 and December 2023."),
-        ("Front Meta", "Set in Playfair Display, Lora, and Montserrat. Formatted for Amazon KDP 8\" × 10\" print publication (mirrored 0.875\" inside gutter)."),
+        ("Front Meta", loc["copyright_title"]),
+        ("Front Meta", loc["copyright_line"]),
+        ("Front Meta", loc["copyright_origin"]),
+        ("Front Meta", loc["copyright_colophon"]),
     ])
     page_specs.append({
         "master": "n",
@@ -565,11 +583,11 @@ def main():
     for p in posts_sorted:
         by_year.setdefault(p["date"][:4], []).append(p)
 
-    toc_paras = [("Post Title", "Table of Contents")]
+    toc_paras = [("Post Title", loc["toc_title"])]
     for yr in sorted(by_year.keys()):
         toc_paras.append(("TOC Year", yr))
         for p in by_year[yr]:
-            dt = datetime.fromisoformat(p["date"][:19]).strftime("%b %-d")
+            dt = format_date_localized(p["date"], lang=lang, short=True)
             toc_paras.append(("TOC Entry", f"{dt}  —  {clean_title(p['title']['rendered'])}"))
     s_toc = add_story(toc_paras)
     toc_tfs = [next_id("tf") for _ in range(3)]
@@ -788,7 +806,7 @@ def main():
     print(f"Validated all {len(idml_files)} IDML XML files with zero syntax errors!")
 
     # Write .idml archive (mimetype MUST be first and uncompressed ZIP_STORED!)
-    idml_path = os.path.join(PKG_DIR, "Very_Nearly_Teatime.idml")
+    idml_path = os.path.join(pkg_dir, f"Very_Nearly_Teatime{suf}.idml")
     with zipfile.ZipFile(idml_path, "w") as zf:
         zf.writestr("mimetype", "application/vnd.adobe.indesign-idml-package", compress_type=zipfile.ZIP_STORED)
         for path_key, xml_str in idml_files.items():
@@ -797,16 +815,16 @@ def main():
     print(f"Wrote IDML: {idml_path} ({os.path.getsize(idml_path)/1024:.1f} KB)")
 
     # Zip the entire InDesign package (IDML + Links/ + Document fonts/)
-    pkg_zip = os.path.join(OUT_DIR, "Very_Nearly_Teatime_InDesign_Package.zip")
+    pkg_zip = os.path.join(OUT_DIR, f"Very_Nearly_Teatime_InDesign_Package{suf}.zip")
     with zipfile.ZipFile(pkg_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for root, _, files in os.walk(PKG_DIR):
+        for root, _, files in os.walk(pkg_dir):
             for fn in sorted(files):
                 full = os.path.join(root, fn)
                 rel = os.path.relpath(full, OUT_DIR)
                 zf.write(full, arcname=rel)
 
     size_mb = os.path.getsize(pkg_zip) / (1024 * 1024)
-    print(f"DONE: {pkg_zip} ({size_mb:.1f} MB)")
+    print(f"DONE: {pkg_zip} ({size_mb:.1f} MB) | lang={lang}")
 
 if __name__ == "__main__":
     main()

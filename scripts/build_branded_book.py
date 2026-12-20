@@ -2,11 +2,22 @@ import html as html_lib
 import json
 import os
 import re
+import sys
 from datetime import datetime
 from urllib.parse import urlparse
 from bs4 import BeautifulSoup, Tag, NavigableString
 from PIL import Image
+import pymupdf
 import weasyprint
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from i18n import (
+    format_date_localized,
+    get_data_paths,
+    get_locale,
+    lang_suffix,
+    parse_lang_arg,
+)
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, "data")
@@ -60,10 +71,11 @@ def img_aspect(path):
             _DIM_CACHE[path] = 1.2
     return _DIM_CACHE[path]
 
-def load_data():
-    with open(os.path.join(DATA_DIR, "posts.json"), encoding="utf-8") as f:
+def load_data(lang="en"):
+    posts_path, pages_path = get_data_paths(BASE_DIR, lang)
+    with open(posts_path, encoding="utf-8") as f:
         posts = json.load(f)
-    with open(os.path.join(DATA_DIR, "pages.json"), encoding="utf-8") as f:
+    with open(pages_path, encoding="utf-8") as f:
         pages = json.load(f)
     with open(os.path.join(DATA_DIR, "image_map.json"), encoding="utf-8") as f:
         image_map = json.load(f)
@@ -518,7 +530,9 @@ def clean_post_html(raw_html, image_map, featured_url="", is_about=False):
 
     return str(soup), featured_in_body
 
-def build_css():
+def build_css(loc):
+    book_upper = loc["book_title"].upper().replace('"', '\\"')
+    toc_upper = loc["toc_title"].upper().replace('"', '\\"')
     return f"""
 @font-face {{
     font-family: "Playfair Display";
@@ -618,7 +632,7 @@ def build_css():
         background-position: left 0.16in bottom 0.16in;
     }}
     @bottom-left {{
-        content: counter(page) "   VERY NEARLY TEATIME";
+        content: counter(page) "   {book_upper}";
         font-family: "Montserrat", sans-serif;
         font-size: 7pt;
         font-weight: 500;
@@ -652,7 +666,7 @@ def build_css():
 
 @page toc {{
     @top-center {{
-        content: "TABLE OF CONTENTS";
+        content: "{toc_upper}";
         font-family: "Montserrat", sans-serif;
         font-size: 7pt;
         font-weight: 600;
@@ -1495,8 +1509,9 @@ body {{
 }}
 """
 
-def build_book_html():
-    posts, pages, image_map = load_data()
+def build_book_html(lang="en"):
+    loc = get_locale(lang)
+    posts, pages, image_map = load_data(lang)
     posts_sorted = sorted(posts, key=lambda p: p["date"])
 
     by_year = {}
@@ -1510,8 +1525,8 @@ def build_book_html():
         about_cleaned, _ = clean_post_html(pages[0]["content"]["rendered"], image_map, is_about=True)
         about_html = f"""
         <section class="about-section">
-            <p class="section-kicker">Meet the Author</p>
-            <h1 class="section-heading">About Ellen</h1>
+            <p class="section-kicker">{html_lib.escape(loc["about_author_kicker"])}</p>
+            <h1 class="section-heading">{html_lib.escape(loc["cover_bio_heading"])}</h1>
             <hr class="section-rule"/>
             <div class="post-body">{about_cleaned}</div>
         </section>
@@ -1520,18 +1535,18 @@ def build_book_html():
     # Table of Contents
     toc_parts = [
         '<section class="toc-section">',
-        '<p class="section-kicker">Very Nearly Teatime</p>',
-        '<h1 class="section-heading">Table of Contents</h1>',
+        f'<p class="section-kicker">{html_lib.escape(loc["book_title"])}</p>',
+        f'<h1 class="section-heading">{html_lib.escape(loc["toc_title"])}</h1>',
         '<hr class="section-rule"/>',
     ]
     for yr in sorted(by_year.keys()):
         toc_parts.append(f'<div class="toc-year">{yr}</div><ul class="toc-list">')
         for idx, p in by_year[yr]:
             title = html_lib.escape(clean_title(p["title"]["rendered"]))
-            dt = datetime.fromisoformat(p["date"][:19]).strftime("%b %-d")
+            dt = format_date_localized(p["date"], lang=lang, short=True)
             toc_parts.append(
                 f'<li class="toc-item"><a href="#post-{idx}">'
-                f'<span class="toc-date">{dt}</span>'
+                f'<span class="toc-date">{html_lib.escape(dt)}</span>'
                 f'{title}</a></li>'
             )
         toc_parts.append("</ul>")
@@ -1542,7 +1557,7 @@ def build_book_html():
     body_parts = []
     for yr in sorted(by_year.keys()):
         items = by_year[yr]
-        q_text, q_author = YEAR_QUOTES.get(yr, ("", ""))
+        q_text, q_author = loc["year_quotes"].get(yr, ("", ""))
         body_parts.append(f"""
         <section class="year-divider">
             <div class="year-frame"><div class="year-frame-inner">
@@ -1551,20 +1566,20 @@ def build_book_html():
                 <img class="frame-corner fc-bl" src="{CORNER_BL_URI}" alt=""/>
                 <img class="frame-corner fc-br" src="{CORNER_BR_URI}" alt=""/>
                 <img class="crest-img" src="{BOTANICAL_CREST_URI}" alt=""/>
-                <div class="year-divider-label">The Guidebook Archive</div>
+                <div class="year-divider-label">{html_lib.escape(loc["archive_kicker"])}</div>
                 <div class="year-divider-num">{yr}</div>
-                <div class="year-divider-count">{len(items)} Collected Posts</div>
+                <div class="year-divider-count">{html_lib.escape(loc["collected_posts_fmt"].format(n=len(items)))}</div>
                 <div>{ORNAMENT_DIVIDER_SVG}</div>
-                <p class="year-quote">{q_text}</p>
-                <p class="year-quote-author">&mdash; {q_author}</p>
+                <p class="year-quote">{html_lib.escape(q_text)}</p>
+                <p class="year-quote-author">&mdash; {html_lib.escape(q_author)}</p>
             </div></div>
         </section>
         """)
         for idx, p in items:
             title = clean_title(p["title"]["rendered"])
-            date_str = format_date(p["date"])
+            date_str = format_date_localized(p["date"], lang=lang, short=False)
             cats = get_categories(p)
-            cat_label = " • ".join(cats) if cats else "Teatime"
+            cat_label = " • ".join(cats) if cats else loc["default_category"]
             meta_html = f'<span class="post-cat-str">{html_lib.escape(cat_label)}</span> &nbsp;&#9670;&nbsp; {html_lib.escape(date_str)}'
 
             fm_url = clean_url(p.get("jetpack_featured_media_url", ""))
@@ -1591,22 +1606,22 @@ def build_book_html():
             """)
 
     full_html = f"""<!DOCTYPE html>
-<html lang="en">
+<html lang="{loc['html_lang']}">
 <head>
 <meta charset="utf-8"/>
-<title>Very Nearly Teatime — Afternoon Tea Guidebook &amp; Recipes (2019–2023)</title>
-<style>{build_css()}</style>
+<title>{html_lib.escape(loc['book_title'])} — {html_lib.escape(loc['half_title_sub'])}</title>
+<style>{build_css(loc)}</style>
 </head>
 <body>
     <section class="half-title-page">
         <img class="crest-img-sm" src="{BOTANICAL_CREST_URI}" alt=""/>
-        <h1 class="half-title-name">Very Nearly Teatime</h1>
-        <p class="half-title-sub">An Afternoon Tea Guidebook &bull; 2019&#8211;2023</p>
+        <h1 class="half-title-name">{html_lib.escape(loc['book_title'])}</h1>
+        <p class="half-title-sub">{html_lib.escape(loc['half_title_sub'])}</p>
     </section>
 
     <section class="epigraph-page">
-        <p class="epigraph-quote">&#8220;There are few hours in life more agreeable than the hour dedicated to the ceremony known as afternoon tea.&#8221;</p>
-        <p class="epigraph-author">&mdash; Henry James, The Portrait of a Lady</p>
+        <p class="epigraph-quote">{html_lib.escape(loc['epigraph_quote'])}</p>
+        <p class="epigraph-author">{html_lib.escape(loc['epigraph_author'])}</p>
     </section>
 
     <section class="title-page">
@@ -1616,26 +1631,25 @@ def build_book_html():
             <img class="frame-corner fc-bl" src="{CORNER_BL_URI}" alt=""/>
             <img class="frame-corner fc-br" src="{CORNER_BR_URI}" alt=""/>
             <img class="crest-img" src="{BOTANICAL_CREST_URI}" alt=""/>
-            <p class="title-kicker">A Collected Guidebook to Afternoon Tea</p>
-            <h1 class="book-title">Very Nearly<br/>Teatime</h1>
-            <p class="book-subtitle">Because isn&#8217;t it always time for tea?!</p>
+            <p class="title-kicker">{html_lib.escape(loc['front_kicker'])}</p>
+            <h1 class="book-title">{html_lib.escape(loc['book_title'])}</h1>
+            <p class="book-subtitle">{html_lib.escape(loc['book_subtitle'])}</p>
             <div class="title-divider">{ORNAMENT_DIVIDER_SVG}</div>
-            <p class="book-author">By Ellen</p>
-            <p class="book-edition">Collected Recipes, Reviews &amp; Tea Traditions &bull; 2019&#8211;2023</p>
+            <p class="book-author">{html_lib.escape(loc['author_byline'])}</p>
+            <p class="book-edition">{html_lib.escape(loc['collected_span'])}</p>
             <div class="title-imprint">
-                <p class="imprint-name">Very Nearly Teatime Press</p>
+                <p class="imprint-name">{html_lib.escape(loc['press_name'])}</p>
                 <p class="imprint-url">verynearlyteatime.com</p>
             </div>
         </div></div>
     </section>
 
     <section class="copyright-page">
-        <p><strong>Very Nearly Teatime: Collected Recipes, Reviews &amp; Tea Traditions (2019&#8211;2023)</strong></p>
-        <p>Copyright &copy; 2019&#8211;2023 Ellen (verynearlyteatime.com). All rights reserved.</p>
-        <p>No part of this publication may be reproduced, distributed, or transmitted in any form without prior written permission of the author, except in the case of brief quotations embodied in critical reviews.</p>
+        <p><strong>{html_lib.escape(loc['copyright_title'])}</strong></p>
+        <p>{html_lib.escape(loc['copyright_line'])}</p>
         <div class="colophon-rule"></div>
-        <p>Originally published online at <em>verynearlyteatime.com</em> between June 2019 and December 2023.</p>
-        <p><strong>Design &amp; Typography:</strong> Set in Playfair Display, Lora, and Montserrat. Formatted for Amazon KDP print publication at 8&Prime; &times; 10&Prime; trim size (no bleed, mirrored 0.875&Prime; inside gutter).</p>
+        <p>{html_lib.escape(loc['copyright_origin'])}</p>
+        <p>{html_lib.escape(loc['copyright_colophon'])}</p>
     </section>
 
     {about_html}
@@ -1644,19 +1658,28 @@ def build_book_html():
 </body>
 </html>
 """
-    html_path = os.path.join(OUT_DIR, "branded_book.html")
+    suf = lang_suffix(lang)
+    html_path = os.path.join(OUT_DIR, f"branded_book{suf}.html")
     with open(html_path, "w", encoding="utf-8") as f:
         f.write(full_html)
     print(f"Wrote {html_path} ({len(full_html):,} bytes)")
     return html_path
 
 def main():
-    html_path = build_book_html()
-    pdf_path = os.path.join(OUT_DIR, "Very_Nearly_Teatime_Branded_Book_Interior_8x10_KDP.pdf")
-    print("Rendering Guidebook Edition Amazon KDP Interior PDF...")
+    args = parse_lang_arg()
+    lang = args.lang
+    suf = lang_suffix(lang)
+    html_path = build_book_html(lang=lang)
+    pdf_path = os.path.join(OUT_DIR, f"Very_Nearly_Teatime_Branded_Book_Interior_8x10_KDP{suf}.pdf")
+    print(f"Rendering Guidebook Edition Amazon KDP Interior PDF ({lang})...")
     weasyprint.HTML(html_path).write_pdf(pdf_path)
+    doc = pymupdf.open(pdf_path)
+    page_count = len(doc)
+    doc.close()
+    with open(os.path.join(OUT_DIR, f"last_page_count_{lang}.txt"), "w", encoding="utf-8") as f:
+        f.write(str(page_count))
     size_mb = os.path.getsize(pdf_path) / (1024 * 1024)
-    print(f"DONE: {pdf_path} ({size_mb:.1f} MB)")
+    print(f"DONE: {pdf_path} ({page_count} pages, {size_mb:.1f} MB)")
 
 if __name__ == "__main__":
     main()

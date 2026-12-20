@@ -57,20 +57,25 @@ pip install -r requirements.txt
 ```
 *(If `pip` is not recognized on Mac, use `pip3 install -r requirements.txt`.)*
 
-### Step 5: Generate the Book!
-Copy and paste this single command, then press **Enter**:
+### Step 5: Generate the Book (English, Spanish, or German)
+Copy and paste the command for the language you want, then press **Enter**:
 
-```bash
-python3 generate_book.py
-```
-*(On Windows, you can use `python generate_book.py`.)*
+| Language | Command to copy & paste |
+| --- | --- |
+| **English** | `python3 generate_book.py --lang en` |
+| **Spanish (Español)** | `python3 generate_book.py --lang es` |
+| **German (Deutsch)** | `python3 generate_book.py --lang de` |
+| **All Three Languages** | `python3 generate_book.py --lang all` |
 
-Wait about **2–4 minutes** while it automatically:
+*(On Windows, use `python` instead of `python3`. If you already ran it once and want to build another language faster without re-downloading photos, add `--skip-fetch`, e.g. `python3 generate_book.py --lang es --skip-fetch`.)*
+
+Wait a few minutes while it automatically:
 1. Pulls all posts and pages from `verynearlyteatime.com`
 2. Downloads and optimizes all photos
-3. Builds the print-ready **Amazon KDP Interior PDF**
-4. Builds the matching **Amazon KDP Cover PDF**
-5. Builds the editable **Adobe InDesign (`.idml`) package**
+3. Translates all text, headings, dates, recipe labels, and covers (for Spanish/German — saved in a cache so re-runs are fast)
+4. Builds the print-ready **Amazon KDP Interior PDF** (`..._KDP.pdf`, `..._KDP_ES.pdf`, or `..._KDP_DE.pdf`)
+5. Automatically calculates the exact spine width for that language's page count and builds the matching **Amazon KDP Cover PDF**
+6. Builds the editable **Adobe InDesign (`.idml`) package**
 
 When it prints **`ALL DONE!`**, open the **`output/`** folder inside `CookBook` to find your finished files.
 
@@ -78,16 +83,17 @@ When it prints **`ALL DONE!`**, open the **`output/`** folder inside `CookBook` 
 
 ## Optional: Run Individual Steps
 
-If you only want to rebuild one piece (for example, after tweaking colors or wording):
+Add `--lang en`, `--lang es`, or `--lang de` to any build command below:
 
-| What you want to rebuild | Command to run |
+| What you want to do | Command to run |
 | --- | --- |
 | Re-download latest blog posts | `python3 scripts/fetch_site.py` |
 | Re-download blog photos | `python3 scripts/download_images.py` |
-| Rebuild only the KDP Book Interior PDF | `python3 scripts/build_branded_book.py` |
-| Rebuild only the KDP Cover PDF | `python3 scripts/build_cover.py` |
-| Rebuild only the InDesign (`.idml`) package | `python3 scripts/build_indesign_package.py` |
-| Export every post as its own separate PDF | `python3 scripts/build_individual_pdfs.py` |
+| Translate posts to Spanish or German | `python3 scripts/translate_content.py --lang es` *(or `de` / `all`)* |
+| Rebuild only the KDP Book Interior PDF | `python3 scripts/build_branded_book.py --lang es` |
+| Rebuild only the KDP Cover PDF | `python3 scripts/build_cover.py --lang es` |
+| Rebuild only the InDesign (`.idml`) package | `python3 scripts/build_indesign_package.py --lang es` |
+| Export every post as its own separate PDF | `python3 scripts/build_individual_pdfs.py --lang es` |
 
 ---
 
